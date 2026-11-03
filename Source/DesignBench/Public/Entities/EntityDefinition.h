@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Combat/CombatStats.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "Misc/DataValidation.h"
@@ -30,5 +31,7 @@ public:
 	FGameplayTagContainer EntityTags;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Entity")
 	TSoftClassPtr<AActor> ActorClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
+	FCombatStats CombatStats;
 	
 };
