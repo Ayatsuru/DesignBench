@@ -6,7 +6,7 @@ AEntitySandboxSpawner::AEntitySandboxSpawner()
 	PrimaryActorTick.bCanEverTick = false;
 }
 
-AActor* AEntitySandboxSpawner::SpawnEntity(UEntityDefinition* EntityDefinition)
+AActor* AEntitySandboxSpawner::SpawnEntity(UEntityDefinition* EntityDefinition, bool bDeferReplacement)
 {
 	if (IsValid(CurrentSpawnedActor))
 	{
@@ -36,6 +36,7 @@ AActor* AEntitySandboxSpawner::SpawnEntity(UEntityDefinition* EntityDefinition)
 
 	const FTransform SpawnerTransform = GetActorTransform();
 	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	UWorld* World = GetWorld();
 
 	if (!World)
@@ -44,12 +45,39 @@ AActor* AEntitySandboxSpawner::SpawnEntity(UEntityDefinition* EntityDefinition)
 		return nullptr;
 	}
 
+	if (bDeferReplacement)
+	{
+		PendingSpawnedActor = World->SpawnActor<AActor>(ClassToSpawn, SpawnerTransform, SpawnParameters);
+		return PendingSpawnedActor;
+	}
+
 	CurrentSpawnedActor = World->SpawnActor<AActor>(ClassToSpawn, SpawnerTransform, SpawnParameters);
 
 	SnapActorToGround();
-
+	
 	return CurrentSpawnedActor;
 
+}
+
+bool AEntitySandboxSpawner::FinalizeSpawn(bool bAcceptSpawn)
+{
+	if (!bAcceptSpawn)
+	{
+		if (IsValid(PendingSpawnedActor))
+		{
+			PendingSpawnedActor->Destroy();
+		}
+		PendingSpawnedActor = nullptr;
+		return false;
+	}
+	if (IsValid(CurrentSpawnedActor))
+	{
+		CurrentSpawnedActor->Destroy();
+	}
+	CurrentSpawnedActor = PendingSpawnedActor;
+	PendingSpawnedActor = nullptr;
+	SnapActorToGround();
+	return true;
 }
 
 void AEntitySandboxSpawner::SnapActorToGround()

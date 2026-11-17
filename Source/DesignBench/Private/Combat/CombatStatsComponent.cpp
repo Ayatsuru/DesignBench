@@ -137,6 +137,11 @@ bool UCombatStatsComponent::IsCombatantAlive() const
 	return !bIsDead;
 }
 
+bool UCombatStatsComponent::IsCombatantValid() const
+{
+	return bIsInitialized;
+}
+
 int32 UCombatStatsComponent::TakeDamage(int32 IncomingDamage)
 {
 	if (!bIsInitialized)
@@ -211,5 +216,10 @@ void UCombatStatsComponent::ResetCombatantState()
 	bIsDead = false;
 	if (CurrentHealth != PreviousHealth)
 		OnHealthChanged.Broadcast(PreviousHealth, CurrentHealth);
+}
+
+void UCombatStatsComponent::SetIsInCombat(bool bNewIsInCombat)
+{
+	bIsInCombat = bNewIsInCombat;
 }
 

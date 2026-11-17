@@ -69,6 +69,8 @@ public:
 	FCombatStats GetRuntimeCombatStats() const;
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	bool IsCombatantAlive() const;
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	bool IsCombatantValid() const;
 	UFUNCTION(BlueprintCallable, Category = "Combat", meta = (Tooltip = "Returns the remaining hp"))
 	int32 TakeDamage(int32 IncomingDamage);
 	UFUNCTION(BlueprintCallable, Category = "Combat", meta = (Tooltip = "Updates variables to get ready for another combat"))
@@ -79,4 +81,5 @@ public:
 	FOnHealthChangedSignature OnHealthChanged;
 	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
 	FOnCombatantDiedSignature OnCombatantDied;
+	void SetIsInCombat(bool bNewIsInCombat);
 };
