@@ -33,73 +33,82 @@ bool UCombatStatsComponent::Init(const FCombatStats& EntityStats)
 	CurrentHealth = RuntimeCombatStats.MaxHealth;
 	bIsDead = false;
 	bIsInitialized = true;
+	BroadcastHealthState();
 	return true;
 }
 
-void UCombatStatsComponent::SetMaxHealth(int32 MaxHealth)
+bool UCombatStatsComponent::SetMaxHealth(int32 MaxHealth)
 {
 	if(bIsInCombat)
 	{
 		UE_LOG(LogDesignBenchCombat, Display, TEXT("Unauthorized attempt to edit MaxHealth while in combat"));
-		return;
+		return false;
 	}
 	if (!CombatStatsValidation::IsMaxHealthValid(MaxHealth))
 	{
 		UE_LOG(LogDesignBenchCombat, Warning, TEXT("Unauthorized MaxHealth value"));
-		return;
+		return false;
 	}
 	int32 PreviousHealth = CurrentHealth;
 	RuntimeCombatStats.MaxHealth = MaxHealth;
 	CurrentHealth = MaxHealth;
 	if (PreviousHealth != CurrentHealth)
 	{
-		OnHealthChanged.Broadcast(PreviousHealth, CurrentHealth);
+		BroadcastHealthState();
 	}
+
+	return true;
 }
 
-void UCombatStatsComponent::SetAttackDamage(int32 AttackDamage)
+bool UCombatStatsComponent::SetAttackDamage(int32 AttackDamage)
 {
 	if (bIsInCombat)
 	{
 		UE_LOG(LogDesignBenchCombat, Display, TEXT("Unauthorized attempt to edit AttackDamage while in combat"));
-		return;
+		return false;
 	}
 	if (!CombatStatsValidation::IsAttackDamageValid(AttackDamage))
 	{
 		UE_LOG(LogDesignBenchCombat, Warning, TEXT("Unauthorized AttackDamage value"));
-		return;
+		return false;
 	}
 	RuntimeCombatStats.AttackDamage = AttackDamage;
+
+	return true;
 }
 
-void UCombatStatsComponent::SetAttackSpeed(float AttackSpeed)
+bool UCombatStatsComponent::SetAttackSpeed(float AttackSpeed)
 {
 	if (bIsInCombat)
 	{
 		UE_LOG(LogDesignBenchCombat, Display, TEXT("Unauthorized attempt to edit AttackSpeed while in combat"));
-		return;
+		return false;
 	}
 	if (!CombatStatsValidation::IsAttackSpeedValid(AttackSpeed))
 	{
 		UE_LOG(LogDesignBenchCombat, Warning, TEXT("Unauthorized AttackSpeed Value"));
-		return;
+		return false;
 	}
 	RuntimeCombatStats.AttackSpeed = AttackSpeed;
+
+	return true;
 }
 
-void UCombatStatsComponent::SetArmor(int32 Armor)
+bool UCombatStatsComponent::SetArmor(int32 Armor)
 {
 	if (bIsInCombat)
 	{
 		UE_LOG(LogDesignBenchCombat, Display, TEXT("Unauthorized attempt to edit Armor while in combat"));
-		return;
+		return false;
 	}
 	if (!CombatStatsValidation::IsArmorValid(Armor))
 	{
 		UE_LOG(LogDesignBenchCombat, Warning, TEXT("Unauthorized Armor value"));
-		return;
+		return false;
 	}
 	RuntimeCombatStats.Armor = Armor;
+
+	return true;
 }
 
 int32 UCombatStatsComponent::GetMaxHealth() const
@@ -173,7 +182,7 @@ int32 UCombatStatsComponent::TakeDamage(int32 IncomingDamage)
 		bIsDead = true;
 	}
 
-	OnHealthChanged.Broadcast(PreviousHealth, CurrentHealth);
+	BroadcastHealthState();
 
 	if (bIsDead)
 	{
@@ -215,7 +224,7 @@ void UCombatStatsComponent::ResetCombatantState()
 	CurrentHealth = RuntimeCombatStats.MaxHealth;
 	bIsDead = false;
 	if (CurrentHealth != PreviousHealth)
-		OnHealthChanged.Broadcast(PreviousHealth, CurrentHealth);
+		BroadcastHealthState();
 }
 
 void UCombatStatsComponent::SetIsInCombat(bool bNewIsInCombat)
@@ -223,3 +232,10 @@ void UCombatStatsComponent::SetIsInCombat(bool bNewIsInCombat)
 	bIsInCombat = bNewIsInCombat;
 }
 
+void UCombatStatsComponent::BroadcastHealthState()
+{
+	OnHealthChanged.Broadcast(
+		CurrentHealth,
+		RuntimeCombatStats.MaxHealth
+	);
+}

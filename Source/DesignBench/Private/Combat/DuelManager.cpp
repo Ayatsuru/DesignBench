@@ -4,6 +4,7 @@
 #include "Combat/CombatLog.h"
 #include "Entities/EntityDefinition.h"
 #include "Kismet/GameplayStatics.h"
+#include "Combat/CombatantPresentationInterface.h"
 #include "Entities/EntitySandboxSpawner.h"
 
 
@@ -62,40 +63,85 @@ void ADuelManager::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	if (DuelState == EDuelState::Running)
+	if (DuelState != EDuelState::Running)
 	{
-		float delta = DeltaTime * SimulationSpeed;
-		TimerA += delta;
-		TimerB += delta;
-		DuelTimer += delta;
+		return;
+	}
 
-		while (TimerA >= AttackIntervalA || TimerB >= AttackIntervalB)
+	const double ScaledDelta = static_cast<double>(DeltaTime) * static_cast<double>(SimulationSpeed);
+
+	const double FrameEndTime = DuelTimer + ScaledDelta;
+
+	constexpr double SimultaneousTolerance = 0.000001;
+
+	while (DuelState == EDuelState::Running)
+	{
+		if (!CombatStatsA->IsCombatantAlive() || !CombatStatsB->IsCombatantAlive())
 		{
+			break;
+		}
+
+		const bool bSimultaneous = FMath::IsNearlyEqual(NextAttackTimeA, NextAttackTimeB, SimultaneousTolerance);
+
+		const double EventTime = bSimultaneous ? FMath::Max(NextAttackTimeA, NextAttackTimeB) : FMath::Min(NextAttackTimeA, NextAttackTimeB);
+
+		// No more attacks scheduled within this frame
+		if (EventTime > FrameEndTime)
+		{
+			break;
+		}
+
+		DuelTimer = EventTime;
+
+		if (bSimultaneous)
+		{
+			// Both A and B attack simultaneously
+			const int DamageA = CombatStatsA->GetAttackDamage();
+			const int DamageB = CombatStatsB->GetAttackDamage();
+
+			++AttackCountA;
+			++AttackCountB;
+
+			NextAttackTimeA = (static_cast<double>(AttackCountA) + 1.0) * AttackIntervalA;
+			NextAttackTimeB = (static_cast<double>(AttackCountB) + 1.0) * AttackIntervalB;
+
+			// Prevent death delegates from ending the duel between the two simultaneous attacks
+			bResolvingSimultaneousAttacks = true;
+
+			CombatStatsB->TakeDamage(DamageA);
+			CombatStatsA->TakeDamage(DamageB);
+
+			bResolvingSimultaneousAttacks = false;
+
 			if (!CombatStatsA->IsCombatantAlive() || !CombatStatsB->IsCombatantAlive())
 			{
-				break;
-			}
-			// Protects from a pause/stop/finished during the while
-			if (DuelState != EDuelState::Running)
-			{
-				break;
-			}
-
-			if ((AttackIntervalA - TimerA)  <= (AttackIntervalB - TimerB))
-			{
-				CombatStatsB->TakeDamage(CombatStatsA->GetAttackDamage());
-				// Calls Animate attack with the future BlueprintInterface
-				TimerA -= AttackIntervalA;
-				UE_LOG(LogDesignBenchCombat, Verbose, TEXT("%s : %d/%d HP"), *CombatantB->GetName(), CombatStatsB->GetCurrentHealth(), CombatStatsB->GetMaxHealth());
-			}
-			else
-			{
-				CombatStatsA->TakeDamage(CombatStatsB->GetAttackDamage());
-				// Calls Animate attack with the future BlueprintInterface
-				TimerB -= AttackIntervalB;
-				UE_LOG(LogDesignBenchCombat, Verbose, TEXT("%s : %d/%d HP"), *CombatantA->GetName(), CombatStatsA->GetCurrentHealth(), CombatStatsA->GetMaxHealth());
+				SetDuelState(EDuelState::Finished);
 			}
 		}
+		else if (NextAttackTimeA < NextAttackTimeB)
+		{
+			// A Attacks
+			++AttackCountA;
+
+			NextAttackTimeA = (static_cast<double>(AttackCountA) + 1.0) * AttackIntervalA;
+
+			CombatStatsB->TakeDamage(CombatStatsA->GetAttackDamage());
+		}
+		else
+		{
+			// B Attacks
+			++AttackCountB;
+
+			NextAttackTimeB = (static_cast<double>(AttackCountB) + 1.0) * AttackIntervalB;
+
+			CombatStatsA->TakeDamage(CombatStatsB->GetAttackDamage());
+		}
+	}
+
+	// If the duel keeps going, sets Dueltimer to the end of the frame
+	if (DuelState == EDuelState::Running)
+	{
+		DuelTimer = FrameEndTime;
 	}
 }
 
@@ -180,6 +226,11 @@ bool ADuelManager::InitializeCombatant(UEntityDefinition* Entity, EDuelSide Duel
 	(DuelSide == EDuelSide::A ? CombatStatsA : CombatStatsB) = CombatStats;
 	(DuelSide == EDuelSide::A ? CombatantA : CombatantB) = CombatantActor;
 
+	if (CombatantActor->GetClass()->ImplementsInterface(UCombatantPresentationInterface::StaticClass()))
+	{
+		ICombatantPresentationInterface::Execute_SetDuelSide(CombatantActor, DuelSide);
+	}
+
 	if (DuelState != EDuelState::Ready && AreBothCombatantValid())
 	{
 		SetDuelState(EDuelState::Ready);
@@ -242,6 +293,23 @@ EDuelState ADuelManager::SetDuelState(EDuelState NewState)
 
 	}
 
+	if(NewState == EDuelState::Finished)
+	{
+		Winner = DetermineWinner();
+		if (Winner == EDuelSide::A)
+		{
+			UE_LOG(LogDesignBenchCombat, Display, TEXT("%s wins!"), *CombatantA->GetName());
+		}
+		else if (Winner == EDuelSide::B)
+		{
+			UE_LOG(LogDesignBenchCombat, Display, TEXT("%s wins!"), *CombatantB->GetName());
+		}
+		else
+		{
+			UE_LOG(LogDesignBenchCombat, Display, TEXT("Draw!"));
+		}
+	}
+
 	OnDuelStateChanged.Broadcast(PreviousState, NewState);
 	UE_LOG(LogDesignBenchCombat, Verbose, TEXT("New Duel State: %s"), *UEnum::GetValueAsString(NewState));
 	return NewState;
@@ -254,9 +322,13 @@ void ADuelManager::OnAnyCombatantDied(AActor* DeadCombatant)
 		UE_LOG(LogDesignBenchCombat, Error, TEXT("A Combatant died out of combat"));
 		return;
 	}
-	UE_LOG(LogDesignBenchCombat, Verbose, TEXT("% s died!"), *DeadCombatant->GetName());
+	UE_LOG(LogDesignBenchCombat, Verbose, TEXT("%s died!"), *DeadCombatant->GetName());
+	// I voluntarily prevent the DuelState change before the second attack
+	if (bResolvingSimultaneousAttacks)
+	{
+		return;
+	}
 	SetDuelState(EDuelState::Finished); // This shall interrupt attacks
-	// When we have a visual interface, we probably send it the duelstats right now
 
 	return;
 }
@@ -298,12 +370,18 @@ bool ADuelManager::StartDuel()
 
 void ADuelManager::ResetTimers()
 {
-	DuelTimer = 0.0f;
-	TimerA = 0.0f;
-	TimerB = 0.0f;
+	DuelTimer = 0.0;
 
-	AttackIntervalA = 1.0f / CombatStatsA->GetAttackSpeed();
-	AttackIntervalB = 1.0f / CombatStatsB->GetAttackSpeed();
+	AttackCountA = 0;
+	AttackCountB = 0;
+
+	AttackIntervalA = 1.0 / static_cast<double>(CombatStatsA->GetAttackSpeed());
+	AttackIntervalB = 1.0 / static_cast<double>(CombatStatsB->GetAttackSpeed());
+
+	NextAttackTimeA = AttackIntervalA;
+	NextAttackTimeB = AttackIntervalB;
+
+	bResolvingSimultaneousAttacks = false;
 }
 
 bool ADuelManager::SetSimulationSpeed(float NewSimulationSpeed)
@@ -351,4 +429,39 @@ void ADuelManager::StopDuel()
 	CombatStatsB->PostCombatReset();
 	// No need for ResetTimers() as StartDuel handles it.
 
+}
+
+AActor* ADuelManager::GetCombatant(EDuelSide DuelSide)
+{
+	return ((DuelSide == EDuelSide::A) ? CombatantA : CombatantB);
+}
+
+EDuelSide ADuelManager::DetermineWinner() const
+{
+	if (!IsValid(CombatStatsA) || !IsValid(CombatStatsB))
+	{
+		UE_LOG(LogDesignBenchCombat, Warning, TEXT("Cannot determine winner - Invalid CombatStatsComponents"));
+		return EDuelSide::None;
+	}
+	if (CombatStatsA->IsCombatantAlive() && !CombatStatsB->IsCombatantAlive())
+	{
+		return EDuelSide::A;
+	}
+	else if (!CombatStatsA->IsCombatantAlive() && CombatStatsB->IsCombatantAlive())
+	{
+		return EDuelSide::B;
+	}
+	else if (!CombatStatsA->IsCombatantAlive() && !CombatStatsB->IsCombatantAlive())
+	{
+		return EDuelSide::None; // Draw
+	}
+	else
+	{
+		return EDuelSide::None; // Duel is still running
+	}
+}
+
+EDuelSide ADuelManager::GetWinner() const
+{
+	return Winner;
 }

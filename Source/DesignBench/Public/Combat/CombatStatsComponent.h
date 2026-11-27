@@ -9,8 +9,8 @@
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	FOnHealthChangedSignature,
-	int32, PreviousHealth,
-	int32, NewHealth
+	int32, NewCurrentHealth,
+	int32, NewMaxHealth
 );
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
@@ -41,6 +41,7 @@ private:
 	int32 MinimumMaxHealth = 1;
 	int32 MinimumMaxSpeed = 0.01;
 	void ResetCombatantState();
+	void BroadcastHealthState();
 	
 
 
@@ -48,13 +49,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat", meta = (Tooltip = "Must be called once."))
 	bool Init(const FCombatStats& EntityStats);
 	UFUNCTION(BlueprintCallable, Category = "Combat")
-	void SetMaxHealth(int32 MaxHealth);
+	bool SetMaxHealth(int32 MaxHealth);
 	UFUNCTION(BlueprintCallable, Category = "Combat")
-	void SetAttackDamage(int32 AttackDamage);
+	bool SetAttackDamage(int32 AttackDamage);
 	UFUNCTION(BlueprintCallable, Category = "Combat")
-	void SetAttackSpeed(float AttackSpeed);
+	bool SetAttackSpeed(float AttackSpeed);
 	UFUNCTION(BlueprintCallable, Category = "Combat")
-	void SetArmor(int32 Armor);
+	bool SetArmor(int32 Armor);
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	int32 GetMaxHealth() const;
 	UFUNCTION(BlueprintPure, Category = "Combat")

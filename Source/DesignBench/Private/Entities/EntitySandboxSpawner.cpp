@@ -8,7 +8,7 @@ AEntitySandboxSpawner::AEntitySandboxSpawner()
 
 AActor* AEntitySandboxSpawner::SpawnEntity(UEntityDefinition* EntityDefinition, bool bDeferReplacement)
 {
-	if (IsValid(CurrentSpawnedActor))
+	if (!bDeferReplacement && IsValid(CurrentSpawnedActor))
 	{
 		CurrentSpawnedActor->Destroy();
 		CurrentSpawnedActor = nullptr;

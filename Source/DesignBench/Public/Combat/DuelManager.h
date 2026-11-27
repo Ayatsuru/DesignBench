@@ -39,18 +39,23 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCombatStatsComponent> CombatStatsB = nullptr;
-	float TimerA = 0.0f;
-	float TimerB = 0.0f;
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Combat", meta = (AllowPrivateAccess = "true"))
-	float DuelTimer = 0.0f;
-	float AttackIntervalA = 1.0f;
-	float AttackIntervalB = 1.0f;
+	double DuelTimer = 0.0;
+	double AttackIntervalA = 0.0;
+	double AttackIntervalB = 0.0;
+	double NextAttackTimeA = 0.0;
+	double NextAttackTimeB = 0.0;
+	uint64 AttackCountA = 0;
+	uint64 AttackCountB = 0;
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Combat", meta = (AllowPrivateAccess = "true"))
 	float SimulationSpeed = 1.0f;
+	bool bResolvingSimultaneousAttacks = false;
+	EDuelSide Winner;
 	EDuelState SetDuelState(EDuelState NewState);
 	UFUNCTION()
 	void OnAnyCombatantDied(AActor* DeadCombatant);
 	void ResetTimers();
+	EDuelSide DetermineWinner() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -76,4 +81,8 @@ public:
 	void UnpauseDuel();
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void StopDuel();
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	AActor* GetCombatant(EDuelSide DuelSide);
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	EDuelSide GetWinner() const;
 };
