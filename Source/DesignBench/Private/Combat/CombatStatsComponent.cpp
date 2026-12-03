@@ -239,3 +239,8 @@ void UCombatStatsComponent::BroadcastHealthState()
 		RuntimeCombatStats.MaxHealth
 	);
 }
+
+void UCombatStatsComponent::AcceptRuntimeStatsAsDefaults()
+{
+	OriginalCombatStats = RuntimeCombatStats;
+}

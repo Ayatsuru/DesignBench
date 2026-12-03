@@ -39,6 +39,11 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCombatStatsComponent> CombatStatsB = nullptr;
+	UPROPERTY(Transient)
+	TObjectPtr<UEntityDefinition> SourceEntityA = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UEntityDefinition> SourceEntityB = nullptr;
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Combat", meta = (AllowPrivateAccess = "true"))
 	double DuelTimer = 0.0;
 	double AttackIntervalA = 0.0;
@@ -85,4 +90,8 @@ public:
 	AActor* GetCombatant(EDuelSide DuelSide);
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	EDuelSide GetWinner() const;
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	UEntityDefinition* GetCombatantEntity(EDuelSide DuelSide);
+	UFUNCTION(BlueprintCallable, Category = "Balancing")
+	bool ApplyRuntimeStatsToSource(EDuelSide Side, FString& OutMessage);
 };

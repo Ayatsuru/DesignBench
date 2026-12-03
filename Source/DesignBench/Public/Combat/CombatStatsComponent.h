@@ -83,4 +83,6 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Combat|Events")
 	FOnCombatantDiedSignature OnCombatantDied;
 	void SetIsInCombat(bool bNewIsInCombat);
+
+	void AcceptRuntimeStatsAsDefaults();
 };

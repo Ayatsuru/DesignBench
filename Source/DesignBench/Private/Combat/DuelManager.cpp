@@ -5,6 +5,7 @@
 #include "Entities/EntityDefinition.h"
 #include "Kismet/GameplayStatics.h"
 #include "Combat/CombatantPresentationInterface.h"
+#include "DesignBenchEditorBridge.h"
 #include "Entities/EntitySandboxSpawner.h"
 
 
@@ -107,7 +108,8 @@ void ADuelManager::Tick(float DeltaTime)
 
 			// Prevent death delegates from ending the duel between the two simultaneous attacks
 			bResolvingSimultaneousAttacks = true;
-
+			ICombatantPresentationInterface::Execute_AnimateAttack(CombatantA,CombatantB);
+			ICombatantPresentationInterface::Execute_AnimateAttack(CombatantB, CombatantA);
 			CombatStatsB->TakeDamage(DamageA);
 			CombatStatsA->TakeDamage(DamageB);
 
@@ -125,6 +127,7 @@ void ADuelManager::Tick(float DeltaTime)
 
 			NextAttackTimeA = (static_cast<double>(AttackCountA) + 1.0) * AttackIntervalA;
 
+			ICombatantPresentationInterface::Execute_AnimateAttack(CombatantA, CombatantB);
 			CombatStatsB->TakeDamage(CombatStatsA->GetAttackDamage());
 		}
 		else
@@ -134,6 +137,7 @@ void ADuelManager::Tick(float DeltaTime)
 
 			NextAttackTimeB = (static_cast<double>(AttackCountB) + 1.0) * AttackIntervalB;
 
+			ICombatantPresentationInterface::Execute_AnimateAttack(CombatantB, CombatantA);
 			CombatStatsA->TakeDamage(CombatStatsB->GetAttackDamage());
 		}
 	}
@@ -225,6 +229,8 @@ bool ADuelManager::InitializeCombatant(UEntityDefinition* Entity, EDuelSide Duel
 	
 	(DuelSide == EDuelSide::A ? CombatStatsA : CombatStatsB) = CombatStats;
 	(DuelSide == EDuelSide::A ? CombatantA : CombatantB) = CombatantActor;
+	(DuelSide == EDuelSide::A ? SourceEntityA : SourceEntityB) = Entity;
+	
 
 	if (CombatantActor->GetClass()->ImplementsInterface(UCombatantPresentationInterface::StaticClass()))
 	{
@@ -363,6 +369,8 @@ bool ADuelManager::StartDuel()
 	}
 	CombatStatsA->PostCombatReset();
 	CombatStatsB->PostCombatReset();
+	ICombatantPresentationInterface::Execute_ResetAnimations(CombatantA);
+	ICombatantPresentationInterface::Execute_ResetAnimations(CombatantB);
 	ResetTimers();
 	SetDuelState(EDuelState::Running);
 	return true;
@@ -381,6 +389,15 @@ void ADuelManager::ResetTimers()
 	NextAttackTimeA = AttackIntervalA;
 	NextAttackTimeB = AttackIntervalB;
 
+	if (IsValid(CombatantA) && CombatantA->GetClass()->ImplementsInterface(UCombatantPresentationInterface::StaticClass()))
+	{
+		ICombatantPresentationInterface::Execute_SetAnimationSpeed(CombatantA, SimulationSpeed);
+	}
+	if (IsValid(CombatantB) && CombatantB->GetClass()->ImplementsInterface(UCombatantPresentationInterface::StaticClass()))
+	{
+		ICombatantPresentationInterface::Execute_SetAnimationSpeed(CombatantB, SimulationSpeed);
+	}
+
 	bResolvingSimultaneousAttacks = false;
 }
 
@@ -392,6 +409,14 @@ bool ADuelManager::SetSimulationSpeed(float NewSimulationSpeed)
 		return false;
 	}
 	SimulationSpeed = NewSimulationSpeed;
+	if (IsValid(CombatantA) && CombatantA->GetClass()->ImplementsInterface(UCombatantPresentationInterface::StaticClass()))
+	{
+		ICombatantPresentationInterface::Execute_SetAnimationSpeed(CombatantA, SimulationSpeed);
+	}
+	if (IsValid(CombatantB) && CombatantB->GetClass()->ImplementsInterface(UCombatantPresentationInterface::StaticClass()))
+	{
+		ICombatantPresentationInterface::Execute_SetAnimationSpeed(CombatantB, SimulationSpeed);
+	}
 	return true;
 }
 
@@ -427,6 +452,8 @@ void ADuelManager::StopDuel()
 	// Paused and Running States guarantee both Combatants and their CombatStats are operational
 	CombatStatsA->PostCombatReset();
 	CombatStatsB->PostCombatReset();
+	ICombatantPresentationInterface::Execute_ResetAnimations(CombatantA);
+	ICombatantPresentationInterface::Execute_ResetAnimations(CombatantB);
 	// No need for ResetTimers() as StartDuel handles it.
 
 }
@@ -464,4 +491,92 @@ EDuelSide ADuelManager::DetermineWinner() const
 EDuelSide ADuelManager::GetWinner() const
 {
 	return Winner;
+}
+
+UEntityDefinition* ADuelManager::GetCombatantEntity(EDuelSide DuelSide)
+{
+	if(DuelSide == EDuelSide::None)
+	{
+		return nullptr;
+	}
+	if(DuelSide == EDuelSide::A && !IsValid(SourceEntityA))
+	{
+		UE_LOG(LogDesignBenchCombat, Warning, TEXT("GetCombatantEntity called for DuelSide A but SourceEntityA is invalid"));
+		return nullptr;
+	}
+	if (DuelSide == EDuelSide::B && !IsValid(SourceEntityB))
+	{
+		UE_LOG(LogDesignBenchCombat, Warning, TEXT("GetCombatantEntity called for DuelSide B but SourceEntityB is invalid"));
+		return nullptr;
+	}
+
+	return ((DuelSide == EDuelSide::A) ? SourceEntityA : SourceEntityB);
+}
+
+bool ADuelManager::ApplyRuntimeStatsToSource(EDuelSide Side, FString& OutMessage)
+{
+
+	if (DuelState != EDuelState::Ready && DuelState != EDuelState::Finished)
+	{
+		OutMessage = TEXT("Cannot apply stats during a duel");
+		return false;
+	}
+
+	// I must ensure current play mode is PIE
+	if (!GetWorld() || GetWorld()->WorldType != EWorldType::PIE)
+	{
+		OutMessage = TEXT("Apply to Source requires PIE");
+		return false;
+	}
+
+	UCombatStatsComponent* Stats = nullptr;
+	UEntityDefinition* Source = nullptr;
+
+	if (Side == EDuelSide::A)
+	{
+		Stats = CombatStatsA;
+		Source = SourceEntityA;
+	}
+	else if (Side == EDuelSide::B)
+	{
+		Stats = CombatStatsB;
+		Source = SourceEntityB;
+	}
+
+	if (!IsValid(Stats) || !Stats->IsCombatantValid())
+	{
+		OutMessage = TEXT("Invalid Stats");
+		return false;
+	}
+
+	if(!IsValid(Source))
+	{
+		OutMessage = TEXT("Invalid Source");
+		return false;
+	}
+
+	const FCombatStats NewStats = Stats->GetRuntimeCombatStats();
+
+	if (!NewStats.IsValid())
+	{
+		OutMessage = TEXT("Invalid runtime stats");
+		return false;
+	}
+
+	if (!FDesignBenchEditorBridge::OnApplyToSource.IsBound())
+	{
+		OutMessage = TEXT("Editor saving is unavailable, the delegate is not bound");
+		return false;
+	}
+
+	const FSoftObjectPath AssetPath(Source->GetPathName());
+
+	const bool bSaved = FDesignBenchEditorBridge::OnApplyToSource.Execute(AssetPath, NewStats, OutMessage);
+
+	if (bSaved)
+	{
+		Stats->AcceptRuntimeStatsAsDefaults();
+	}
+
+	return bSaved;
 }

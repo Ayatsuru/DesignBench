@@ -19,4 +19,10 @@ class DESIGNBENCH_API ICombatantPresentationInterface
 public:
     UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Combat")
     void SetDuelSide(EDuelSide Side);
+    UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Combat")
+    void AnimateAttack(AActor* Target);
+    UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Combat")
+    void SetAnimationSpeed(float Speed);
+    UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Combat")
+    void ResetAnimations();
 };

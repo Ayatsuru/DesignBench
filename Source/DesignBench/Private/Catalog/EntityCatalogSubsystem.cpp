@@ -63,7 +63,7 @@ TArray<UEntityDefinition*> UEntityCatalogSubsystem::GetAllEntitiesForBlueprint()
 	TArray<UEntityDefinition*> Result;
 	for (const TObjectPtr<UEntityDefinition>& EntityPtr : EntityDefinitions)
 	{
-		Result.Add(EntityPtr.Get());
+			Result.Add(EntityPtr.Get());
 	}
 
 	return Result;
